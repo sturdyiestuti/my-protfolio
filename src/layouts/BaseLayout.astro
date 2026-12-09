@@ -1,0 +1,69 @@
+---
+import '../styles/global.css';
+import { profile } from '../data/profile';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'Stuti Khatiwada | Python Backend Development Portfolio',
+  description = 'Personal portfolio of Stuti Khatiwada, an Electronics Engineering student and aspiring Python backend developer in Nepal.',
+} = Astro.props;
+const siteUrl = import.meta.env.PUBLIC_SITE_URL?.replace(/\/$/, '');
+const canonicalUrl = siteUrl ? `${siteUrl}${Astro.url.pathname}` : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="theme-color" content="#092D20" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="keywords" content="Stuti Khatiwada, Python backend developer, FastAPI, Nepal, portfolio" />
+    <meta name="author" content={profile.fullName} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stuti Khatiwada Portfolio" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    {siteUrl && <meta property="og:image" content={`${siteUrl}/og-preview.svg`} />}
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {siteUrl && <meta name="twitter:image" content={`${siteUrl}/og-preview.svg`} />}
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script type="application/ld+json" set:html={JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Person',
+      name: profile.fullName,
+      headline: profile.headline,
+      address: { '@type': 'PostalAddress', addressCountry: 'NP' },
+      ...(siteUrl ? { url: siteUrl } : {}),
+      sameAs: [profile.githubUrl],
+      knowsAbout: ['Python', 'FastAPI', 'REST APIs', 'SQL', 'Git', 'GitHub'],
+      alumniOf: [
+        { '@type': 'CollegeOrUniversity', name: 'Advanced College of Engineering and Management' },
+        { '@type': 'CollegeOrUniversity', name: 'Tribhuvan University' },
+      ],
+    })} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <slot />
+  </body>
+</html>

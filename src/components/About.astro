@@ -1,0 +1,19 @@
+---
+import { profile } from '../data/profile';
+---
+
+<section id="about" class="section-shell content-section">
+  <header class="section-header">
+    <p>01 · About</p>
+    <h2>About Me</h2>
+  </header>
+  <div class="about-grid">
+    <div class="about-copy">
+      {profile.about.map((paragraph) => <p>{paragraph}</p>)}
+    </div>
+    <aside class="strengths">
+      <h3>Strengths</h3>
+      <ul>{profile.strengths.map((strength) => <li>{strength}</li>)}</ul>
+    </aside>
+  </div>
+</section>

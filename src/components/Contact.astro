@@ -1,0 +1,141 @@
+---
+import { contactInfo } from '../data/contact';
+
+interface Props {
+  formOnly?: boolean;
+}
+
+const { formOnly = false } = Astro.props;
+const directChannels = contactInfo.filter((item) =>
+  ['email', 'whatsapp', 'phonePrimary'].includes(item.id),
+);
+const socialChannels = contactInfo.filter((item) =>
+  ['instagram', 'linkedin', 'github'].includes(item.id),
+);
+---
+
+<section id={formOnly ? 'send-message' : 'contact'} class:list={['content-section', 'contact-section', formOnly && 'home-contact']}>
+  <div class="section-shell">
+    <header class="section-header">
+      <p>{formOnly ? 'A note is always welcome' : 'Get in touch'}</p>
+      <h1>{formOnly ? 'Send Me a Message' : 'Contact'}</h1>
+    </header>
+
+    {!formOnly && (
+      <div class="contact-grid contact-details">
+        <div>
+          <h2>Direct Channels</h2>
+          <ul class="contact-list">
+            {directChannels.map((channel) => (
+              <li>
+                {channel.href ? (
+                  <a
+                    href={channel.href}
+                    target={channel.id === 'whatsapp' ? '_blank' : undefined}
+                    rel={channel.id === 'whatsapp' ? 'noopener noreferrer' : undefined}
+                  >
+                    <span>{channel.label}</span>
+                    <strong>{channel.value}</strong>
+                  </a>
+                ) : (
+                  <div><span>{channel.label}</span><strong>{channel.value}</strong></div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h2>Social Profiles</h2>
+          <ul class="contact-list">
+            {socialChannels.map((channel) => (
+              <li>
+                {channel.href ? (
+                  <a href={channel.href} target="_blank" rel="noopener noreferrer">
+                    <span>{channel.label}</span>
+                    <strong>{channel.value} ↗</strong>
+                  </a>
+                ) : (
+                  <div><span>{channel.label}</span><strong>{channel.value}</strong></div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    )}
+
+    <form id="contact-form" class="contact-form">
+      {formOnly && (
+        <p class="form-note">
+          I’d be glad to hear from you. This form validates your message, but it does not email or store it.
+        </p>
+      )}
+      <div class="form-fields">
+        <label>
+          Name
+          <input name="name" type="text" autocomplete="name" minlength="1" maxlength="100" required />
+        </label>
+        <label>
+          Email
+          <input name="email" type="email" autocomplete="email" maxlength="254" required />
+        </label>
+        <label class="form-wide">
+          Subject
+          <input name="subject" type="text" maxlength="160" required />
+        </label>
+        <label class="form-wide">
+          Message
+          <textarea name="message" rows="5" maxlength="5000" required></textarea>
+        </label>
+        <label class="form-honeypot" aria-hidden="true">
+          Website
+          <input name="website" type="text" tabindex="-1" autocomplete="off" />
+        </label>
+      </div>
+      <button class="button button-primary" type="submit">Send Message</button>
+      <p id="contact-form-status" class="api-feedback" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<script>
+  import { isPortfolioApiError, submitContactForm } from '../lib/api.js';
+
+  const form = document.querySelector('#contact-form');
+  const status = document.querySelector('#contact-form-status');
+  const submitButton = form?.querySelector('button[type="submit"]');
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!(form instanceof HTMLFormElement) || !form.reportValidity()) return;
+
+    const formData = new FormData(form);
+    const submission = {
+      name: String(formData.get('name') || ''),
+      email: String(formData.get('email') || ''),
+      subject: String(formData.get('subject') || ''),
+      message: String(formData.get('message') || ''),
+      website: String(formData.get('website') || ''),
+    };
+
+    if (status) status.textContent = 'Sending…';
+    if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
+
+    try {
+      const result = await submitContactForm(submission);
+      if (status) status.textContent = result.message;
+      if (result.accepted) form.reset();
+    } catch (error) {
+      if (status && isPortfolioApiError(error) && error.details.length) {
+        const fields = [...new Set(error.details.map((item) => item.loc?.at(-1)).filter(Boolean))];
+        status.textContent = `Please check these fields: ${fields.join(', ')}.`;
+      } else if (status) {
+        status.textContent = error instanceof Error
+          ? error.message
+          : 'The message could not be submitted. Please try again.';
+      }
+    } finally {
+      if (submitButton instanceof HTMLButtonElement) submitButton.disabled = false;
+    }
+  });
+</script>

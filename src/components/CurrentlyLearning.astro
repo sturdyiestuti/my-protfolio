@@ -1,0 +1,13 @@
+---
+import { learningTopics } from '../data/learning';
+---
+
+<section id="learning" class="section-shell content-section learning-section">
+  <header class="section-header">
+    <p>05 · Growing</p>
+    <h2>Currently Learning</h2>
+  </header>
+  <ul class="learning-list">
+    {learningTopics.map((topic) => <li><span aria-hidden="true">—</span>{topic}</li>)}
+  </ul>
+</section>

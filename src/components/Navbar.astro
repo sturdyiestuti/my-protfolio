@@ -1,0 +1,46 @@
+---
+import { profile, navigationLinks } from '../data/profile';
+
+const currentPath = Astro.url.pathname;
+---
+
+<header class="site-header">
+  <nav class="nav-shell" aria-label="Primary navigation">
+    <a class="brand" href="/" aria-label="Stuti Khatiwada, home">
+      <span class="monogram">{profile.monogram}</span>
+      <span>{profile.fullName}</span>
+    </a>
+    <button class="menu-button" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Open navigation menu">
+      <span class="menu-label">Menu</span>
+    </button>
+    <ul id="nav-links" class="nav-links">
+      {navigationLinks.map((link) => (
+        <li>
+          <a href={link.href} aria-current={currentPath === link.href ? 'page' : undefined}>
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</header>
+
+<script>
+  const button = document.querySelector('.menu-button');
+  const links = document.querySelector('#nav-links');
+
+  button?.addEventListener('click', () => {
+    const isOpen = button.getAttribute('aria-expanded') === 'true';
+    button.setAttribute('aria-expanded', String(!isOpen));
+    button.setAttribute('aria-label', isOpen ? 'Open navigation menu' : 'Close navigation menu');
+    links?.classList.toggle('is-open', !isOpen);
+  });
+
+  links?.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => {
+      button?.setAttribute('aria-expanded', 'false');
+      button?.setAttribute('aria-label', 'Open navigation menu');
+      links.classList.remove('is-open');
+    });
+  });
+</script>

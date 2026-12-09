@@ -1,0 +1,24 @@
+---
+import { education } from '../data/education';
+---
+
+<section id="education" class="section-shell content-section">
+  <header class="section-header">
+    <p>04 · Education</p>
+    <h1>Academic Journey</h1>
+  </header>
+  <div class="education-list">
+    {education.map((entry, index) => (
+      <article>
+        <span class="education-index">{String(index + 1).padStart(2, '0')}</span>
+        <div>
+          <h3>{entry.degree}</h3>
+          {entry.fieldOfStudy && <p>{entry.fieldOfStudy}</p>}
+          <p>{entry.institution}</p>
+          {entry.university && <p>{entry.university}</p>}
+        </div>
+        {entry.detail && <p class="education-detail">{entry.detail}</p>}
+      </article>
+    ))}
+  </div>
+</section>

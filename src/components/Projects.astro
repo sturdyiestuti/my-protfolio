@@ -1,0 +1,55 @@
+---
+import { projectGroups } from '../data/projects';
+---
+
+<section id="projects" class="section-shell content-section">
+  <header class="section-header">
+    <p>03 · Selected Work</p>
+    <h1>Projects</h1>
+  </header>
+
+  {projectGroups.map((group) => (
+    <div class="project-group" data-project-category={group.title}>
+      <h3 class="group-title">{group.title}</h3>
+      <div class="project-grid">
+        {group.projects.map((project, index) => (
+          <article
+            data-project-id={project.id}
+            class:list={['project-card', project.image && 'with-image']}
+          >
+            {project.image && (
+              <figure class="project-image">
+                <img src={project.image} alt={project.imageAlt} loading="lazy" width="1600" height="1200" />
+              </figure>
+            )}
+            <div class="project-content">
+              <p class="project-index">{String(index + 1).padStart(2, '0')} · {project.category}</p>
+              <h4>{project.name}</h4>
+              <p class="project-description">{project.description}</p>
+              <div>
+                <p class="detail-label">Main Features</p>
+                <ul class="feature-list">
+                  {project.features.map((feature) => <li>{feature}</li>)}
+                </ul>
+              </div>
+              <div>
+                <p class="detail-label">Technologies</p>
+                <ul class="tech-list">
+                  {project.technologies.map((technology) => <li>{technology}</li>)}
+                </ul>
+              </div>
+              <a class="button button-primary project-link" href={project.githubUrl} target="_blank" rel="noopener noreferrer">
+                View on GitHub <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  ))}
+  <p id="project-api-status" class="api-feedback" role="status" aria-live="polite"></p>
+</section>
+
+<script>
+  import '../scripts/project-cards.ts';
+</script>

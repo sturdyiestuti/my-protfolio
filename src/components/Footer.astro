@@ -1,0 +1,12 @@
+---
+import { profile } from '../data/profile';
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+  <div class="section-shell footer-inner">
+    <p>© {year} {profile.fullName}</p>
+    <a href="/contact/">Contact</a>
+    <a href="/">Back home ↑</a>
+  </div>
+</footer>

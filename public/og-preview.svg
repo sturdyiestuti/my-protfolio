@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#F2EFE5"/>
+  <rect x="48" y="48" width="1104" height="534" fill="none" stroke="#B8B5A7" stroke-width="2"/>
+  <text x="105" y="220" font-family="Georgia, serif" font-size="82" font-weight="700" fill="#092D20">Stuti Khatiwada</text>
+  <text x="105" y="290" font-family="Arial, sans-serif" font-size="30" fill="#183F30">Electronics Engineering Student</text>
+  <text x="105" y="340" font-family="Arial, sans-serif" font-size="30" fill="#183F30">Aspiring Python Backend Developer</text>
+  <text x="105" y="470" font-family="monospace" font-size="22" fill="#303A32">PYTHON · FASTAPI · REST APIs · DATABASES</text>
+</svg>

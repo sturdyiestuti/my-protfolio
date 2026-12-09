@@ -1,0 +1,15 @@
+---
+import { skills } from '../data/skills';
+---
+
+<section id="skills" class="section-shell content-section">
+  <header class="section-header">
+    <p>02 · Toolkit</p>
+    <h1>Technical Skills</h1>
+  </header>
+  <ul class="skill-grid">
+    {skills.map((skill, index) => (
+      <li><span>{String(index + 1).padStart(2, '0')}</span>{skill}</li>
+    ))}
+  </ul>
+</section>
