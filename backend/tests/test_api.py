@@ -1,7 +1,9 @@
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app.services import contact_service
 from app.main import app
@@ -97,19 +99,63 @@ def test_contact_endpoint_sends_email_using_starttls(monkeypatch) -> None:
     assert CONTACT_PAYLOAD["message"] in email.get_content()
 
 
-def test_contact_endpoint_returns_error_when_smtp_fails(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("stage", "operation", "error", "smtp_code", "os_error_number"),
+    [
+        (
+            "smtp_connection",
+            "SMTP",
+            OSError(101, "private connection detail"),
+            None,
+            101,
+        ),
+        (
+            "starttls",
+            "starttls",
+            contact_service.smtplib.SMTPResponseException(
+                454, b"private TLS response"
+            ),
+            454,
+            None,
+        ),
+        (
+            "authentication",
+            "login",
+            contact_service.smtplib.SMTPAuthenticationError(
+                535, b"private authentication response"
+            ),
+            535,
+            None,
+        ),
+        (
+            "sending",
+            "send_message",
+            contact_service.smtplib.SMTPDataError(554, b"private sending response"),
+            554,
+            None,
+        ),
+    ],
+)
+def test_contact_endpoint_logs_safe_smtp_failure_diagnostics(
+    monkeypatch,
+    caplog,
+    stage,
+    operation,
+    error,
+    smtp_code,
+    os_error_number,
+) -> None:
     _configure_smtp(monkeypatch)
+    caplog.set_level(logging.ERROR, logger=contact_service.__name__)
     smtp_connection = MagicMock()
-    smtp_connection.starttls.side_effect = contact_service.smtplib.SMTPException(
-        "sensitive SMTP details"
-    )
     smtp_client = MagicMock()
     smtp_client.__enter__.return_value = smtp_connection
-    monkeypatch.setattr(
-        contact_service.smtplib,
-        "SMTP",
-        MagicMock(return_value=smtp_client),
-    )
+    smtp_factory = MagicMock(return_value=smtp_client)
+    if operation == "SMTP":
+        smtp_factory.side_effect = error
+    else:
+        getattr(smtp_connection, operation).side_effect = error
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", smtp_factory)
 
     response = client.post("/api/contact", json=CONTACT_PAYLOAD)
 
@@ -117,8 +163,46 @@ def test_contact_endpoint_returns_error_when_smtp_fails(monkeypatch) -> None:
     assert response.json() == {
         "detail": "Unable to send your message right now. Please try again later."
     }
-    assert "sensitive SMTP details" not in response.text
-    assert "test-app-password" not in response.text
+    assert f"stage={stage}" in caplog.text
+    assert f"exception_class={type(error).__name__}" in caplog.text
+    assert f"smtp_code={smtp_code}" in caplog.text
+    assert f"os_error_number={os_error_number}" in caplog.text
+    for sensitive_value in (
+        "private",
+        "portfolio@gmail.com",
+        "owner@example.com",
+        "taylor@example.com",
+        "test-app-password",
+        CONTACT_PAYLOAD["message"],
+    ):
+        assert sensitive_value not in caplog.text
+        assert sensitive_value not in response.text
+
+
+def test_contact_endpoint_logs_only_missing_configuration_names(
+    monkeypatch,
+    caplog,
+) -> None:
+    _configure_smtp(monkeypatch, contact_to_email="")
+    caplog.set_level(logging.ERROR, logger=contact_service.__name__)
+    smtp_factory = MagicMock()
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", smtp_factory)
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Unable to send your message right now. Please try again later."
+    }
+    assert "stage=configuration" in caplog.text
+    assert "exception_class=ContactDeliveryError" in caplog.text
+    assert "missing_variables=CONTACT_TO_EMAIL" in caplog.text
+    assert "test-app-password" not in caplog.text
+    assert "portfolio@gmail.com" not in caplog.text
+    assert "owner@example.com" not in caplog.text
+    assert "taylor@example.com" not in caplog.text
+    assert CONTACT_PAYLOAD["message"] not in caplog.text
+    smtp_factory.assert_not_called()
 
 
 def test_contact_endpoint_rejects_invalid_email() -> None:
