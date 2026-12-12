@@ -12,6 +12,16 @@ class ContactDeliveryError(Exception):
     pass
 
 
+def _safe_response_code(response: object) -> int | None:
+    """Extract only a numeric SMTP response code. Never returns response text."""
+    code = None
+    if isinstance(response, tuple) and response:
+        code = response[0]
+    elif isinstance(response, int):
+        code = response
+    return code if type(code) is int else None
+
+
 def accept_contact_submission(
     submission: ContactSubmission,
 ) -> ContactSubmissionResult:
@@ -51,10 +61,25 @@ def accept_contact_submission(
     )
 
     stage = "smtp_connection"
+    post_tls_ehlo_code: int | None = None
+    post_tls_noop_code: int | None = None
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as smtp:
             stage = "starttls"
             smtp.starttls()
+
+            # Re-identify after STARTTLS and confirm the connection is usable
+            # before attempting authentication. Log only numeric response codes.
+            stage = "post_tls_ehlo"
+            ehlo_response = smtp.ehlo()
+            post_tls_ehlo_code = _safe_response_code(ehlo_response)
+            logger.info("Contact SMTP post-TLS EHLO response_code=%s", post_tls_ehlo_code)
+
+            stage = "post_tls_noop"
+            noop_response = smtp.noop()
+            post_tls_noop_code = _safe_response_code(noop_response)
+            logger.info("Contact SMTP post-TLS NOOP response_code=%s", post_tls_noop_code)
+
             stage = "authentication"
             smtp.login(settings.email_address, settings.email_app_password)
             stage = "sending"
@@ -70,11 +95,14 @@ def accept_contact_submission(
 
         logger.error(
             "Contact email delivery failed stage=%s exception_class=%s "
-            "smtp_code=%s os_error_number=%s",
+            "smtp_code=%s os_error_number=%s post_tls_ehlo_code=%s "
+            "post_tls_noop_code=%s",
             stage,
             type(error).__name__,
             smtp_code,
             os_error_number,
+            post_tls_ehlo_code,
+            post_tls_noop_code,
         )
         raise ContactDeliveryError from error
 

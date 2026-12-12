@@ -74,6 +74,8 @@ def test_unknown_project_returns_not_found() -> None:
 def test_contact_endpoint_sends_email_using_starttls(monkeypatch) -> None:
     _configure_smtp(monkeypatch)
     smtp_connection = MagicMock()
+    smtp_connection.ehlo.return_value = (250, b"private ehlo response")
+    smtp_connection.noop.return_value = (250, b"private noop response")
     smtp_client = MagicMock()
     smtp_client.__enter__.return_value = smtp_connection
     smtp_factory = MagicMock(return_value=smtp_client)
@@ -88,6 +90,14 @@ def test_contact_endpoint_sends_email_using_starttls(monkeypatch) -> None:
     }
     smtp_factory.assert_called_once_with("smtp.gmail.com", 587)
     smtp_connection.starttls.assert_called_once_with()
+    # EHLO and NOOP must happen after STARTTLS and before login.
+    assert [call[0] for call in smtp_connection.method_calls] == [
+        "starttls",
+        "ehlo",
+        "noop",
+        "login",
+        "send_message",
+    ]
     smtp_connection.login.assert_called_once_with("portfolio@gmail.com", "test-app-password")
     email = smtp_connection.send_message.call_args.args[0]
     assert email["From"] == "portfolio@gmail.com"
@@ -168,6 +178,154 @@ def test_contact_endpoint_logs_safe_smtp_failure_diagnostics(
     assert f"smtp_code={smtp_code}" in caplog.text
     assert f"os_error_number={os_error_number}" in caplog.text
     for sensitive_value in (
+        "private",
+        "portfolio@gmail.com",
+        "owner@example.com",
+        "taylor@example.com",
+        "test-app-password",
+        CONTACT_PAYLOAD["message"],
+    ):
+        assert sensitive_value not in caplog.text
+        assert sensitive_value not in response.text
+
+
+def test_contact_endpoint_logs_post_tls_ehlo_failure_separately(
+    monkeypatch,
+    caplog,
+) -> None:
+    """Post-TLS negotiation (EHLO) failure must be reported as its own stage,
+    not as an authentication failure."""
+    _configure_smtp(monkeypatch)
+    caplog.set_level(logging.INFO, logger=contact_service.__name__)
+    smtp_connection = MagicMock()
+    smtp_connection.ehlo.side_effect = contact_service.smtplib.SMTPServerDisconnected(
+        "private ehlo disconnect"
+    )
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", MagicMock(return_value=smtp_client))
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 503
+    assert "stage=post_tls_ehlo" in caplog.text
+    assert "exception_class=SMTPServerDisconnected" in caplog.text
+    assert "post_tls_ehlo_code=None" in caplog.text
+    assert "post_tls_noop_code=None" in caplog.text
+    # Must not have reached login/authentication.
+    smtp_connection.login.assert_not_called()
+    for sensitive_value in (
+        "private",
+        "portfolio@gmail.com",
+        "owner@example.com",
+        "taylor@example.com",
+        "test-app-password",
+        CONTACT_PAYLOAD["message"],
+    ):
+        assert sensitive_value not in caplog.text
+        assert sensitive_value not in response.text
+
+
+def test_contact_endpoint_logs_post_tls_noop_failure_separately(
+    monkeypatch,
+    caplog,
+) -> None:
+    """Post-TLS NOOP failure must be reported as its own stage with the EHLO
+    code preserved, and must not be reported as an authentication failure."""
+    _configure_smtp(monkeypatch)
+    caplog.set_level(logging.INFO, logger=contact_service.__name__)
+    smtp_connection = MagicMock()
+    smtp_connection.ehlo.return_value = (250, b"private ehlo response")
+    smtp_connection.noop.side_effect = contact_service.smtplib.SMTPServerDisconnected(
+        "private noop disconnect"
+    )
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", MagicMock(return_value=smtp_client))
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 503
+    assert "stage=post_tls_noop" in caplog.text
+    assert "exception_class=SMTPServerDisconnected" in caplog.text
+    assert "post_tls_ehlo_code=250" in caplog.text
+    assert "post_tls_noop_code=None" in caplog.text
+    # EHLO success code was logged safely (number only, no server text).
+    assert "Contact SMTP post-TLS EHLO response_code=250" in caplog.text
+    smtp_connection.login.assert_not_called()
+    for sensitive_value in (
+        "private",
+        "portfolio@gmail.com",
+        "owner@example.com",
+        "taylor@example.com",
+        "test-app-password",
+        CONTACT_PAYLOAD["message"],
+    ):
+        assert sensitive_value not in caplog.text
+        assert sensitive_value not in response.text
+
+
+def test_contact_endpoint_logs_authentication_failure_after_post_tls_checks(
+    monkeypatch,
+    caplog,
+) -> None:
+    """An auth failure after successful post-TLS EHLO/NOOP must be reported as
+    stage=authentication and include the post-TLS response codes."""
+    _configure_smtp(monkeypatch)
+    caplog.set_level(logging.INFO, logger=contact_service.__name__)
+    smtp_connection = MagicMock()
+    smtp_connection.ehlo.return_value = (250, b"private ehlo response")
+    smtp_connection.noop.return_value = (250, b"private noop response")
+    smtp_connection.login.side_effect = contact_service.smtplib.SMTPServerDisconnected(
+        "private auth disconnect"
+    )
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", MagicMock(return_value=smtp_client))
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 503
+    assert "stage=authentication" in caplog.text
+    assert "exception_class=SMTPServerDisconnected" in caplog.text
+    assert "post_tls_ehlo_code=250" in caplog.text
+    assert "post_tls_noop_code=250" in caplog.text
+    smtp_connection.login.assert_called_once()
+    smtp_connection.send_message.assert_not_called()
+    for sensitive_value in (
+        "private",
+        "portfolio@gmail.com",
+        "owner@example.com",
+        "taylor@example.com",
+        "test-app-password",
+        CONTACT_PAYLOAD["message"],
+    ):
+        assert sensitive_value not in caplog.text
+        assert sensitive_value not in response.text
+
+
+def test_contact_endpoint_logs_only_safe_post_tls_response_codes(
+    monkeypatch,
+    caplog,
+) -> None:
+    """Post-TLS diagnostic logs must contain only numeric codes, never server
+    banner/response text that could be sensitive."""
+    _configure_smtp(monkeypatch)
+    caplog.set_level(logging.INFO, logger=contact_service.__name__)
+    smtp_connection = MagicMock()
+    smtp_connection.ehlo.return_value = (250, b"secret-banner-private")
+    smtp_connection.noop.return_value = (250, b"secret-noop-private")
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", MagicMock(return_value=smtp_client))
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 202
+    assert "response_code=250" in caplog.text
+    for sensitive_value in (
+        "secret-banner-private",
+        "secret-noop-private",
         "private",
         "portfolio@gmail.com",
         "owner@example.com",
