@@ -16,6 +16,11 @@ class Settings:
     api_version: str = os.getenv("API_VERSION", "1.0.0")
     allowed_origins: list[str] = field(default_factory=_read_allowed_origins)
     max_request_body_bytes: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", "16384"))
+    smtp_host: str = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    email_address: str = os.getenv("EMAIL_ADDRESS", "")
+    email_app_password: str = os.getenv("EMAIL_APP_PASSWORD", "")
+    contact_to_email: str = os.getenv("CONTACT_TO_EMAIL", "")
 
 
 settings = Settings()

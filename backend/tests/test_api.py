@@ -1,8 +1,31 @@
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
+from app.services import contact_service
 from app.main import app
 
 client = TestClient(app)
+
+CONTACT_PAYLOAD = {
+    "name": "Taylor Example",
+    "email": "taylor@example.com",
+    "subject": "Portfolio question",
+    "message": "I would like to learn more about your projects.",
+}
+
+
+def _configure_smtp(monkeypatch, **overrides):
+    smtp_settings = {
+        "smtp_host": "smtp.gmail.com",
+        "smtp_port": 587,
+        "email_address": "portfolio@gmail.com",
+        "email_app_password": "test-app-password",
+        "contact_to_email": "owner@example.com",
+    }
+    smtp_settings.update(overrides)
+    monkeypatch.setattr(contact_service, "settings", SimpleNamespace(**smtp_settings))
 
 
 def test_health_endpoint_returns_service_status() -> None:
@@ -46,22 +69,56 @@ def test_unknown_project_returns_not_found() -> None:
     assert response.json()["detail"] == "Project not found"
 
 
-def test_contact_endpoint_accepts_valid_message_without_claiming_delivery() -> None:
-    response = client.post(
-        "/api/contact",
-        json={
-            "name": "Taylor Example",
-            "email": "taylor@example.com",
-            "subject": "Portfolio question",
-            "message": "I would like to learn more about your projects.",
-        },
-    )
+def test_contact_endpoint_sends_email_using_starttls(monkeypatch) -> None:
+    _configure_smtp(monkeypatch)
+    smtp_connection = MagicMock()
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    smtp_factory = MagicMock(return_value=smtp_client)
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", smtp_factory)
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
 
     assert response.status_code == 202
     assert response.json() == {
         "accepted": True,
-        "message": "Submission received by the demo API. It was not emailed or stored.",
+        "message": "Your message was sent successfully.",
     }
+    smtp_factory.assert_called_once_with("smtp.gmail.com", 587)
+    smtp_connection.starttls.assert_called_once_with()
+    smtp_connection.login.assert_called_once_with("portfolio@gmail.com", "test-app-password")
+    email = smtp_connection.send_message.call_args.args[0]
+    assert email["From"] == "portfolio@gmail.com"
+    assert email["To"] == "owner@example.com"
+    assert email["Reply-To"] == "taylor@example.com"
+    assert email["Subject"] == "Portfolio question"
+    assert "Taylor Example" in email.get_content()
+    assert "taylor@example.com" in email.get_content()
+    assert CONTACT_PAYLOAD["message"] in email.get_content()
+
+
+def test_contact_endpoint_returns_error_when_smtp_fails(monkeypatch) -> None:
+    _configure_smtp(monkeypatch)
+    smtp_connection = MagicMock()
+    smtp_connection.starttls.side_effect = contact_service.smtplib.SMTPException(
+        "sensitive SMTP details"
+    )
+    smtp_client = MagicMock()
+    smtp_client.__enter__.return_value = smtp_connection
+    monkeypatch.setattr(
+        contact_service.smtplib,
+        "SMTP",
+        MagicMock(return_value=smtp_client),
+    )
+
+    response = client.post("/api/contact", json=CONTACT_PAYLOAD)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Unable to send your message right now. Please try again later."
+    }
+    assert "sensitive SMTP details" not in response.text
+    assert "test-app-password" not in response.text
 
 
 def test_contact_endpoint_rejects_invalid_email() -> None:
@@ -106,16 +163,14 @@ def test_contact_endpoint_rejects_oversized_request_body() -> None:
     assert response.status_code == 413
 
 
-def test_contact_endpoint_does_not_process_honeypot_submissions() -> None:
+def test_contact_endpoint_does_not_process_honeypot_submissions(monkeypatch) -> None:
+    def smtp_must_not_be_used(*_args, **_kwargs):
+        raise AssertionError("Honeypot submission must not send email")
+
+    monkeypatch.setattr(contact_service.smtplib, "SMTP", smtp_must_not_be_used)
     response = client.post(
         "/api/contact",
-        json={
-            "name": "Spam Bot",
-            "email": "bot@example.com",
-            "subject": "Automated submission",
-            "message": "A message.",
-            "website": "https://example.com",
-        },
+        json={**CONTACT_PAYLOAD, "website": "https://example.com"},
     )
 
     assert response.status_code == 202

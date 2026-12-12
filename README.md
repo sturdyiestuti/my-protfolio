@@ -48,9 +48,9 @@ The five project records are returned from `backend/app/data/projects.py`. Astro
 1. Astro renders the existing portfolio, including project cards as a static fallback.
 2. The browser's shared helper in `src/lib/api.js` requests `GET /api/projects`. The project section replaces its fallback cards only after a successful response.
 3. The contact form submits JSON to `POST /api/contact`.
-4. FastAPI routes pass the request through Pydantic validation. The contact service returns an explicit acceptance response.
+4. FastAPI validates the request and sends accepted contact submissions through Gmail SMTP.
 
-The contact API does **not** email, save, or otherwise deliver messages. Its response says so; do not treat a 202 response as a delivered message. No database or credentials are needed for this version.
+The contact API emails the submission to `CONTACT_TO_EMAIL`. It does not store messages. A 202 response means Gmail accepted the message; SMTP delivery/configuration failures return an error instead.
 
 ## API endpoints
 
@@ -59,7 +59,7 @@ The contact API does **not** email, save, or otherwise deliver messages. Its res
 | `GET` | `/api/health` | Service status, backend name, and API version |
 | `GET` | `/api/projects` | All five project records |
 | `GET` | `/api/projects/{project_id}` | One project, or 404 |
-| `POST` | `/api/contact` | Validate a contact submission; responds 202 and does not deliver it |
+| `POST` | `/api/contact` | Send a validated contact submission through Gmail SMTP |
 | `GET` | `/docs` | Interactive OpenAPI docs |
 | `GET` | `/redoc` | ReDoc API docs |
 | `GET` | `/openapi.json` | OpenAPI schema |
@@ -126,6 +126,11 @@ Backend settings are read from environment variables:
 - `API_VERSION` — API version returned by the health endpoint.
 - `ALLOWED_ORIGINS` — comma-separated exact browser origins (scheme + host + optional port).
 - `MAX_REQUEST_BODY_BYTES` — contact body limit, 16384 by default.
+- `SMTP_HOST` — Gmail SMTP host, `smtp.gmail.com` by default.
+- `SMTP_PORT` — Gmail SMTP port, `587` by default (STARTTLS).
+- `EMAIL_ADDRESS` — Gmail account used to authenticate and send the message.
+- `EMAIL_APP_PASSWORD` — App Password for that Gmail account; keep it secret.
+- `CONTACT_TO_EMAIL` — inbox that receives portfolio contact submissions.
 
 For local development, the allowed origins default to `http://localhost:4321` and `http://127.0.0.1:4321`. In deployment, set `ALLOWED_ORIGINS` to the actual Astro site origin, for example `https://your-site.onrender.com`; do not use `*`.
 
@@ -175,4 +180,4 @@ Deploy the backend and static frontend as **separate Render services** from the 
 6. Add `PUBLIC_SITE_URL=https://YOUR-FRONTEND.onrender.com` with the actual static-site URL assigned by Render.
 7. Deploy or redeploy. Set the API's `ALLOWED_ORIGINS` to this exact static-site origin.
 
-After changing the API URL or frontend origin, update the corresponding service environment variable and redeploy/rebuild. Free web-service local files are not durable; this app currently avoids the issue by not storing contact messages. If a real delivery or durable-storage mechanism is added later, configure it separately and update the form's success wording only after delivery/storage behavior is verified.
+After changing the API URL or frontend origin, update the corresponding service environment variable and redeploy/rebuild. Configure the SMTP variables on the backend service, not in the frontend build environment.
